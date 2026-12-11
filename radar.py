@@ -7,6 +7,9 @@ Every 15 s:
   - pushes the result to the PhoneBox agent (push key "planes"); the "Plane radar" page
     (widget-planes.html) draws it;
   - sends a PhoneBox notification for notable passes (see "alerts" in config.json).
+Once a week, if "plane_alert" is on: downloads the plane-alert-db list of interesting aircraft
+(military, police, government, historic...; https://github.com/sdr-enthusiasts/plane-alert-db,
+ODbL) and marks those aircraft on the radar and in the alerts.
 Every 5 min, if "rain" is on (needs Pillow): downloads the RainViewer rain radar around the place
 and pushes it (keys "rain", "rain0".."rain6") for the "Rain radar" page. Old phones (Android 6/7)
 cannot load RainViewer's images themselves; the PC relays them.
@@ -45,6 +48,7 @@ DEFAULTS = {
     "name": "", "lat": None, "lon": None, "radius_km": 110,
     "phonebox": "http://127.0.0.1:8765",
     "rain": False,
+    "plane_alert": True,
     "alerts": {"enabled": True, "low_km": 5, "low_m": 1500, "helicopter_km": 8,
                "rare_km": 60, "repeat_hours": 2},
 }
@@ -100,6 +104,47 @@ def distance_bearing(lat, lon):
     return d, (math.degrees(math.atan2(y, x)) + 360) % 360
 
 
+PLANE_ALERT_URL = "https://raw.githubusercontent.com/sdr-enthusiasts/plane-alert-db/main/plane-alert-db.csv"
+PLANE_ALERT_FILE = HERE / "plane-alert-db.csv"
+plane_alert = {"list": {}, "loaded": 0.0}      # hex -> "Category · Operator"
+
+
+def load_plane_alert():
+    """The plane-alert-db list, downloaded once a week (kept if the download fails)."""
+    if not CFG.get("plane_alert"):
+        plane_alert["list"] = {}
+        return
+    if time.time() - plane_alert["loaded"] < 3600:
+        return
+    plane_alert["loaded"] = time.time()
+    f = PLANE_ALERT_FILE
+    if not f.exists() or time.time() - f.stat().st_mtime > 7 * 86400:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(PLANE_ALERT_URL, headers=UA), timeout=60) as r:
+                data = r.read()
+            if not data.startswith(b"$ICAO"):
+                raise ValueError("not the expected CSV")
+            f.write_bytes(data)
+            log(f"plane-alert-db downloaded ({len(data) // 1024} KB)")
+        except Exception as e:
+            log(f"plane-alert-db not downloaded: {e!r}")
+    if not f.exists():
+        return
+    import csv
+    out = {}
+    try:
+        with f.open(encoding="utf-8", newline="") as fh:
+            for row in csv.DictReader(fh):
+                hexid = (row.get("$ICAO") or "").strip().lower()
+                if hexid:
+                    what = " · ".join(x for x in ((row.get("Category") or "").strip(),
+                                                  (row.get("$Operator") or "").strip()) if x)
+                    out[hexid] = what or "plane-alert-db"
+        plane_alert["list"] = out
+    except Exception as e:
+        log(f"plane-alert-db unreadable: {e!r}")
+
+
 def route_of(callsign, budget):
     """Route of a callsign, from the cache or adsbdb (at most budget[0] new lookups)."""
     if not callsign:
@@ -148,6 +193,7 @@ def fetch():
 
 
 def reading():
+    load_plane_alert()
     data = fetch()
     budget = [8]                                       # new route lookups per reading
     planes = []
@@ -180,6 +226,7 @@ def reading():
             "militaire": bool((a.get("dbFlags") or 0) & 1),
             "urgence": (a.get("emergency") not in (None, "none")) or squawk in ("7500", "7600", "7700"),
             "rare": RARE_TYPES.get(a.get("t", ""), ""),
+            "liste": plane_alert["list"].get((a.get("hex") or "").lstrip("~").lower(), ""),
         })
     planes.sort(key=lambda x: x["dist"])
     for p in planes[:40]:                              # routes for the closest ones
@@ -206,8 +253,8 @@ def alerts(planes):
             reason = "low pass nearby"
         elif p["helico"] and p["dist"] <= A["helicopter_km"]:
             reason = "helicopter nearby"
-        elif (p["rare"] or p["militaire"]) and p["dist"] <= A["rare_km"]:
-            reason = p["rare"] or "military aircraft"
+        elif (p["liste"] or p["rare"] or p["militaire"]) and p["dist"] <= A["rare_km"]:
+            reason = p["liste"] or p["rare"] or "military aircraft"
         if not reason:
             continue
         alerted[p["id"]] = now

@@ -23,7 +23,7 @@
   .r .a{text-align:right;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
   .r .d{text-align:right;font-size:12px;color:#8b97a6;font-variant-numeric:tabular-nums;white-space:nowrap}
   .tag{display:inline-block;font:700 10px Roboto,sans-serif;padding:1px 5px;border-radius:6px;margin-left:5px;vertical-align:2px}
-  .tag.u{background:#dc2626;color:#fff}.tag.m{background:#65a30d;color:#fff}.tag.h{background:#7c3aed;color:#fff}.tag.x{background:#db2777;color:#fff}
+  .tag.u{background:#dc2626;color:#fff}.tag.m{background:#65a30d;color:#fff}.tag.h{background:#7c3aed;color:#fff}.tag.x{background:#db2777;color:#fff}.al.pa{color:#f9a8d4}
   #card{display:none;flex:1;flex-direction:column;background:rgba(255,255,255,.05);border-radius:14px;padding:12px 14px;border-left:5px solid var(--c);position:relative;overflow:hidden}
   #card .x{position:absolute;right:8px;top:8px}
   #card h2{margin:0;font-size:26px;line-height:1.1}
@@ -117,7 +117,7 @@
     return (a.urgence ? '<span class="tag u">' + T.emerg + '</span>' : '') +
       (a.militaire ? '<span class="tag m">' + T.mil + '</span>' : '') +
       (a.helico ? '<span class="tag h">' + T.heli + '</span>' : '') +
-      (a.rare ? '<span class="tag x">' + T.rare + '</span>' : '');
+      (a.liste || a.rare ? '<span class="tag x">' + (a.liste ? '★' : T.rare) + '</span>' : '');
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
@@ -231,7 +231,7 @@
         ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(9, 0); ctx.moveTo(0, -9); ctx.lineTo(0, 9); ctx.stroke();
       } else {
         ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7, 8); ctx.lineTo(0, 4); ctx.lineTo(-7, 8); ctx.closePath(); ctx.fill();
-        if (a.militaire || a.rare) { ctx.strokeStyle = a.rare ? '#f472b6' : '#a3e635'; ctx.lineWidth = 1.5; ctx.stroke(); }
+        if (a.militaire || a.rare || a.liste) { ctx.strokeStyle = a.rare || a.liste ? '#f472b6' : '#a3e635'; ctx.lineWidth = 1.5; ctx.stroke(); }
       }
       ctx.restore();
       var lb = labels[a.id];                                          // placed above, if there was room
@@ -314,7 +314,8 @@
       [T.type, a.type || '—'], [T.reg, a.immat || '—'], [T.sq, a.squawk || '—']
     ];
     $('cc').innerHTML = '<h2>' + esc(name(a)) + tags(a) + '</h2>' +
-      '<div class="al">' + esc([tj && tj.cie, a.desc || a.rare].filter(Boolean).join(' · ') || ' ') + '</div>' + rt +
+      '<div class="al">' + esc([tj && tj.cie, a.desc || a.rare].filter(Boolean).join(' · ') || ' ') + '</div>' +
+      (a.liste ? '<div class="al pa">★ ' + esc(a.liste) + '</div>' : '') + rt +
       '<div class="g">' + cells.map(function (c) { return '<div>' + c[0] + '<b>' + esc(c[1]) + '</b></div>'; }).join('') + '</div>';
   }
   function pick(id) { sel = sel === id ? null : id; filter(); list(); }

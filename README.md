@@ -31,6 +31,7 @@ around your place, plus an animated rain radar, on your PhoneBox phone.
 | [RainViewer](https://www.rainviewer.com), from the PC | map tile numbers around your place (they reveal the area) | every 5 min, only if `"rain": true` |
 | [RainViewer](https://www.rainviewer.com), from the phone | the same tile numbers | while the Rain radar page is shown, if `"rain": false` |
 | [OpenStreetMap Nominatim](https://nominatim.openstreetmap.org) | your place name | once, at install |
+| [GitHub](https://github.com/sdr-enthusiasts/plane-alert-db) | nothing about you: downloads the plane-alert-db list (2.5 MB) | once a week, if `"plane_alert": true` |
 | [Overpass](https://overpass-api.de) (if it fails: [overpass.kumi.systems](https://overpass.kumi.systems), then [overpass.private.coffee](https://overpass.private.coffee)) | the map area around your place | once, at install (and with `--refresh-map`) |
 
 Nothing else: no account, no key, no telemetry. `"rain"` only chooses who fetches the rain images:
@@ -78,7 +79,8 @@ pages; then delete the scheduled task.
 | `alerts.enabled` | `true` | notifications on the phone |
 | `alerts.low_km`, `alerts.low_m` | 5, 1500 | "low pass": closer than this and below this altitude |
 | `alerts.helicopter_km` | 8 | helicopter closer than this |
-| `alerts.rare_km` | 60 | rare or military aircraft closer than this |
+| `plane_alert` | `true` | mark the aircraft of the [plane-alert-db](https://github.com/sdr-enthusiasts/plane-alert-db) list (military, police, government, air ambulances, historic aircraft, celebrity jets…, about 17,600) with a ★ and their category and operator, and alert on them |
+| `alerts.rare_km` | 60 | rare, military or plane-alert-db aircraft closer than this |
 | `alerts.repeat_hours` | 2 | no second alert for the same aircraft within this time |
 
 Restart `radar.py` after changing settings.
@@ -105,6 +107,7 @@ Logs go to `radar.log`, next to the script.
 - Aircraft data: [adsb.lol](https://adsb.lol) (ODbL); [adsb.fi](https://adsb.fi) as a fallback,
   free for personal, non-commercial use only. Routes: [adsbdb.com](https://www.adsbdb.com).
 - Rain radar: [RainViewer](https://www.rainviewer.com) free API.
+- Interesting aircraft: [plane-alert-db](https://github.com/sdr-enthusiasts/plane-alert-db) © SDR-Enthusiasts and contributors, [ODbL](https://opendatacommons.org/licenses/odbl/1-0/).
 
 This is an independent add-on, not part of PhoneBox and not reviewed by its author. Read what it
 does before you run it: like any add-on, it runs with your rights and can change PhoneBox settings.
