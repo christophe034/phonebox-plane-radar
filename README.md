@@ -28,11 +28,14 @@ around your place, plus an animated rain radar, on your PhoneBox phone.
 |---|---|---|
 | [adsb.lol](https://adsb.lol) (or [adsb.fi](https://adsb.fi) if adsb.lol refuses) | your place's coordinates and the radius | every 15 s |
 | [adsbdb.com](https://www.adsbdb.com) | callsigns of nearby flights | at most 8 new ones per reading, each cached 1 h |
-| [RainViewer](https://www.rainviewer.com) | map tile numbers around your place | every 5 min, only if `"rain": true` |
-| [OpenStreetMap Nominatim](https://nominatim.openstreetmap.org) and [Overpass](https://overpass-api.de) | your place name, then the map area | once, at install |
+| [RainViewer](https://www.rainviewer.com), from the PC | map tile numbers around your place (they reveal the area) | every 5 min, only if `"rain": true` |
+| [RainViewer](https://www.rainviewer.com), from the phone | the same tile numbers | while the Rain radar page is shown, if `"rain": false` |
+| [OpenStreetMap Nominatim](https://nominatim.openstreetmap.org) | your place name | once, at install |
+| [Overpass](https://overpass-api.de) (if it fails: [overpass.kumi.systems](https://overpass.kumi.systems), then [overpass.private.coffee](https://overpass.private.coffee)) | the map area around your place | once, at install (and with `--refresh-map`) |
 
-Nothing else: no account, no key, no telemetry. On a phone that is not relayed (`"rain": false`),
-the rain page asks RainViewer for the images itself.
+Nothing else: no account, no key, no telemetry. `"rain"` only chooses who fetches the rain images:
+the PC (`true`) or the phone itself (`false`). To send nothing to RainViewer at all, remove the
+Rain radar page (or don't open it).
 
 ## Install
 
