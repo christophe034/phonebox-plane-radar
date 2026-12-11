@@ -1,0 +1,9 @@
+# personal: your place, its map, the log
+config.json
+map.json
+radar.log
+out/
+__pycache__/
+
+# brouillon local de l issue, pas a publier
+A-ENVOYER-issue-phonebox.md

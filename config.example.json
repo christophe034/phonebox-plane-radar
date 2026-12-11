@@ -1,0 +1,16 @@
+{
+  "name": "Montpellier, France",
+  "lat": null,
+  "lon": null,
+  "radius_km": 110,
+  "phonebox": "http://127.0.0.1:8765",
+  "rain": false,
+  "alerts": {
+    "enabled": true,
+    "low_km": 5,
+    "low_m": 1500,
+    "helicopter_km": 8,
+    "rare_km": 60,
+    "repeat_hours": 2
+  }
+}

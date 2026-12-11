@@ -1,0 +1,174 @@
+<!-- PhoneBox "Custom HTML" widget: animated rain radar around the place (last hour, 10-min steps).
+     Images: RainViewer (free, no key), relayed by radar.py when "rain" is on (old phones cannot load
+     them directly), otherwise loaded by the phone itself. Map: MAP_HERE, filled in by install.py
+     (© OpenStreetMap contributors, ODbL). -->
+<style>
+  #w{position:relative;height:100%;padding:6px;box-sizing:border-box}
+  canvas{width:100%;height:100%;display:block}
+  #top{position:absolute;left:14px;top:10px;display:flex;gap:8px;align-items:baseline}
+  #top b{font-size:15px;letter-spacing:.08em;color:#38bdf8}
+  #when{font:600 14px Roboto,sans-serif;font-variant-numeric:tabular-nums}
+  #state{font-size:12px;color:#8b97a6}
+  #steps{position:absolute;left:14px;right:14px;bottom:10px;display:flex;gap:3px}
+  #steps i{flex:1;height:5px;border-radius:3px;background:rgba(148,163,184,.25)}
+  #steps i.on{background:#38bdf8}
+  #legend{position:absolute;right:14px;top:36px;display:flex;align-items:center;gap:6px;font-size:11px;color:#8b97a6}
+  #legend span{width:90px;height:8px;border-radius:4px;background:linear-gradient(90deg,#88ddee,#0099cc,#0077aa,#ffee00,#ffaa00,#ff4400,#c10000,#ff00ff)}
+  .b{position:absolute;right:14px;bottom:24px;min-width:38px;height:38px;padding:0 10px;border-radius:19px;border:1px solid rgba(148,163,184,.35);background:rgba(15,23,42,.75);color:#e2e8f0;font:600 14px Roboto,sans-serif;display:flex;align-items:center;justify-content:center}
+  #osm{position:absolute;left:14px;bottom:20px;font-size:8px;color:rgba(148,163,184,.5)}
+</style>
+<div id="w">
+  <canvas id="cv"></canvas>
+  <div id="top"><b id="title"></b><span id="when">—</span><span id="state"></span></div>
+  <div id="legend"><em id="light" style="font-style:normal"></em><span></span><em id="heavy" style="font-style:normal"></em></div>
+  <div class="b" id="zoom">110 km</div>
+  <div id="osm">RainViewer · © OpenStreetMap</div>
+  <div id="steps"></div>
+</div>
+<script>MAP_HERE</script>
+<script>
+(function () {
+  var FR = /^fr/i.test(navigator.language || '');
+  var T = FR ? { title: 'PLUIE', loading: 'chargement…', updated: 'mis à jour', none: 'radar indisponible', now: 'maintenant', light: 'faible', heavy: 'forte', loc: 'fr-FR' }
+             : { title: 'RAIN', loading: 'loading…', updated: 'updated', none: 'radar unavailable', now: 'now', light: 'light', heavy: 'heavy', loc: 'en-GB' };
+  document.getElementById('title').textContent = T.title;
+  document.getElementById('state').textContent = T.loading;
+  document.getElementById('light').textContent = T.light;
+  document.getElementById('heavy').textContent = T.heavy;
+
+  var C = window.MAP || { kx: 80, ky: 110.57, coast: [], water: [], places: [], centre: [0, 0], seaFlip: false };
+  var LAT = C.centre[0], LON = C.centre[1], Z = 7;
+  var RANGES = [55, 110], iR = 1;
+  var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  var frames = [], iF = 0, host = '', pause = 0, loaded = 0, relayed = 0;
+
+  function km(lat, lon) { return [(lon - LON) * C.kx, (lat - LAT) * C.ky]; }
+  function lon2x(lon) { return (lon + 180) / 360 * Math.pow(2, Z); }
+  function lat2y(lat) { var r = lat * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * Math.pow(2, Z); }
+  function x2lon(x) { return x / Math.pow(2, Z) * 360 - 180; }
+  function y2lat(y) { var n = Math.PI - 2 * Math.PI * y / Math.pow(2, Z); return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))); }
+  function hhmm(t) { return new Date(t).toLocaleTimeString(T.loc, { hour: '2-digit', minute: '2-digit' }); }
+
+  function tiles() {                                     // tiles covering ~130 km around the place
+    var dLat = 130 / C.ky, dLon = 130 / C.kx, t = [];
+    var x0 = Math.floor(lon2x(LON - dLon)), x1 = Math.floor(lon2x(LON + dLon));
+    var y0 = Math.floor(lat2y(LAT + dLat)), y1 = Math.floor(lat2y(LAT - dLat));
+    for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) t.push([x, y]);
+    return t;
+  }
+
+  // 1) images relayed by the PC (radar.py); 2) otherwise downloaded by the phone itself
+  if (window.phonebox) phonebox.on('push', function (items) {
+    var it = items && items.rain, v = it && (it.data || it);
+    if (!v || !v.temps || !v.temps.length || v.maj === relayed) return;
+    var out = [];
+    for (var i = 0; i < v.temps.length; i++) {
+      var f = items['rain' + i], d = f && (f.data || f);
+      if (!d || !d.img) return;                                            // not all arrived yet
+      var im = new Image(); im.src = d.img;
+      out.push({ t: d.t, im: im, frame: v.cadre });
+    }
+    relayed = v.maj; frames = out; iF = frames.length - 1; loaded = Date.now();
+    document.getElementById('state').textContent = T.updated + ' ' + hhmm(v.maj);
+    steps(); draw();
+  });
+  function load() {
+    if (relayed && Date.now() - relayed < 20 * 60000) return;            // the PC takes care of it
+    fetch('https://api.rainviewer.com/public/weather-maps.json').then(function (r) { return r.json(); }).then(function (j) {
+      host = j.host;
+      var tt = tiles();
+      frames = (j.radar && j.radar.past || []).slice(-7).map(function (f) {
+        return { t: f.time, tiles: tt.map(function (xy) {
+          var im = new Image(); im.crossOrigin = 'anonymous';
+          im.src = host + f.path + '/256/' + Z + '/' + xy[0] + '/' + xy[1] + '/2/1_1.png';
+          return { x: xy[0], y: xy[1], im: im };
+        }) };
+      });
+      iF = frames.length - 1; loaded = Date.now();
+      document.getElementById('state').textContent = T.updated + ' ' + hhmm(Date.now());
+      steps();
+    }).catch(function () { if (!relayed) document.getElementById('state').textContent = T.none; });
+  }
+  function steps() {
+    var F = document.getElementById('steps'); F.innerHTML = '';
+    frames.forEach(function (_, i) { var e = document.createElement('i'); if (i <= iF) e.className = 'on'; F.appendChild(e); });
+  }
+
+  function draw() {
+    var dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    if (!w || !h) return;
+    if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    var cx = w / 2, cy = h / 2, k = Math.min(w, h) / 2 / RANGES[iR];
+    function X(p) { return cx + p[0] * k; }
+    function Y(p) { return cy - p[1] * k; }
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(0, 0, w, h, 14) : ctx.rect(0, 0, w, h); ctx.clip();
+    var land = 'rgba(30,41,36,1)', water = 'rgba(14,40,66,1)';           // sea: see widget-planes.html
+    ctx.fillStyle = C.seaFlip ? water : land; ctx.fillRect(0, 0, w, h);
+    if (C.coast.length) {
+      ctx.fillStyle = C.seaFlip ? land : water; ctx.beginPath();
+      C.coast.forEach(function (l) {
+        if (l.length < 4) return;
+        for (var i = 0; i < l.length; i += 2) { var p = [l[i], l[i + 1]]; if (i) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }
+        ctx.lineTo(X([l[l.length - 2], 0]), h + 50); ctx.lineTo(X([l[0], 0]), h + 50); ctx.closePath();
+      });
+      ctx.fill('evenodd');
+    }
+    ctx.fillStyle = 'rgba(14,40,66,.95)'; ctx.strokeStyle = 'rgba(96,165,250,.4)'; ctx.lineWidth = 1;
+    C.water.forEach(function (l) { poly(l, X, Y, true); ctx.fill(); ctx.stroke(); });
+    ctx.strokeStyle = 'rgba(125,211,252,.55)'; ctx.lineWidth = 1.2;
+    C.coast.forEach(function (l) { poly(l, X, Y, false); ctx.stroke(); });
+
+    var fr = frames[iF];                                                  // rain
+    if (fr) {
+      ctx.globalAlpha = .8; ctx.imageSmoothingEnabled = true;
+      if (fr.frame) {                                                     // relayed image
+        if (fr.im.complete && fr.im.naturalWidth) {
+          var a0 = km(fr.frame.n, fr.frame.o), b0 = km(fr.frame.s, fr.frame.e);
+          ctx.drawImage(fr.im, X(a0), Y(a0), X(b0) - X(a0), Y(b0) - Y(a0));
+        }
+      } else fr.tiles.forEach(function (t) {
+        if (!t.im.complete || !t.im.naturalWidth) return;
+        var a = km(y2lat(t.y), x2lon(t.x)), b = km(y2lat(t.y + 1), x2lon(t.x + 1));
+        ctx.drawImage(t.im, X(a), Y(a), X(b) - X(a), Y(b) - Y(a));
+      });
+      ctx.globalAlpha = 1;
+    }
+    ctx.font = '11px Roboto,sans-serif';                                  // towns and the place
+    C.places.forEach(function (v) {
+      var p = [v[1], v[2]];
+      if (Math.abs(p[0]) > RANGES[iR] * 1.6 || Math.abs(p[1]) > RANGES[iR]) return;
+      if (v[3] < 1 && iR === 1) return;
+      ctx.fillStyle = 'rgba(226,232,240,.8)'; ctx.fillRect(X(p) - 1.5, Y(p) - 1.5, 3, 3); ctx.fillText(v[0], X(p) + 4, Y(p) + 4);
+    });
+    ctx.fillStyle = '#f472b6'; ctx.beginPath(); ctx.arc(cx, cy, 5, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(244,114,182,.5)'; ctx.beginPath(); ctx.arc(cx, cy, 10 * k, 0, 7); ctx.stroke();   // 10 km
+    ctx.restore();
+    if (fr) {
+      var min = Math.round((fr.t * 1000 - Date.now()) / 60000);
+      document.getElementById('when').textContent = hhmm(fr.t * 1000) + '  (' + (min >= 0 ? T.now : min + ' min') + ')';
+    }
+  }
+  function poly(l, X, Y, closed) {
+    ctx.beginPath();
+    for (var i = 0; i < l.length; i += 2) { var p = [l[i], l[i + 1]]; if (i) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }
+    if (closed) ctx.closePath();
+  }
+
+  // animation: one frame every 0.7 s, 2.5 s pause on the latest
+  setInterval(function () {
+    if (!frames.length) return;
+    if (iF === frames.length - 1) { if (++pause < 4) return; pause = 0; iF = 0; } else iF++;
+    steps(); draw();
+  }, 700);
+  setInterval(function () { if (Date.now() - loaded > 5 * 60000) load(); }, 30000);
+  setInterval(draw, 1000);
+  document.getElementById('zoom').addEventListener('click', function () {
+    iR = (iR + 1) % RANGES.length; this.textContent = RANGES[iR] + ' km'; draw();
+  });
+  addEventListener('resize', draw);
+  setTimeout(load, 4000); draw();                                         // let the relay arrive first
+})();
+</script>
