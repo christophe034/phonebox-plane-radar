@@ -67,17 +67,49 @@ def simplify(pts, tol):
         i0, i1 = stack.pop()
         a, b = pts[i0], pts[i1]
         dx, dy = b[0] - a[0], b[1] - a[1]
-        n = math.hypot(dx, dy) or 1e-9
+        n = math.hypot(dx, dy)
         imax, dmax = 0, -1.0
         for i in range(i0 + 1, i1):
             p = pts[i]
-            d = abs(dy * p[0] - dx * p[1] + b[0] * a[1] - b[1] * a[0]) / n
+            if n < 1e-9:                            # closed shape (first point = last): distance to it
+                d = math.hypot(p[0] - a[0], p[1] - a[1])
+            else:
+                d = abs(dy * p[0] - dx * p[1] + b[0] * a[1] - b[1] * a[0]) / n
             if d > dmax:
                 imax, dmax = i, d
         if dmax > tol:
             keep[imax] = True
             stack += [(i0, imax), (imax, i1)]
     return [p for p, k in zip(pts, keep) if k]
+
+
+def join_rings(parts):
+    """Join the outer ways of a lake relation into closed rings (a big lagoon is often drawn as
+    several ways end to end; filled one by one they would make wrong shapes)."""
+    key = lambda g: (round(g["lat"], 7), round(g["lon"], 7))
+    todo = [list(p) for p in parts if len(p) >= 2]
+    rings = []
+    while todo:
+        ring = todo.pop(0)
+        grown = True
+        while key(ring[0]) != key(ring[-1]) and grown:
+            grown = False
+            for i, p in enumerate(todo):
+                if key(p[0]) == key(ring[-1]):
+                    ring += p[1:]
+                elif key(p[-1]) == key(ring[-1]):
+                    ring += p[-2::-1]
+                elif key(p[-1]) == key(ring[0]):
+                    ring = p[:-1] + ring
+                elif key(p[0]) == key(ring[0]):
+                    ring = p[:0:-1] + ring
+                else:
+                    continue
+                todo.pop(i)
+                grown = True
+                break
+        rings.append(ring)
+    return rings
 
 
 def overpass(query):
@@ -195,7 +227,7 @@ out center;
             continue
         is_coast = tags.get("natural") == "coastline"
         geoms = [el.get("geometry", [])] if el["type"] == "way" else \
-                [m["geometry"] for m in el.get("members", []) if m.get("role") == "outer" and m.get("geometry")]
+                join_rings([m["geometry"] for m in el.get("members", []) if m.get("role") == "outer" and m.get("geometry")])
         for g in geoms:
             pts = [km(p["lat"], p["lon"]) for p in g]
             if len(pts) < 2:
@@ -240,8 +272,8 @@ def get_map(cfg, refresh):
     return m
 
 
-def widget(file, m):
-    js = "var MAP=" + json.dumps(m, ensure_ascii=False, separators=(",", ":")) + ";"
+def widget(file, m, lang="auto"):
+    js = "var MAP=" + json.dumps({**m, "lang": lang}, ensure_ascii=False, separators=(",", ":")) + ";"
     return (HERE / file).read_text(encoding="utf-8").replace("<script>MAP_HERE</script>", "<script>" + js + "</script>")
 
 
@@ -268,14 +300,14 @@ def write_settings(cfg, version, settings):
         sys.exit(f"PhoneBox refused the settings ({e.code}): {e.read().decode('utf-8', 'replace')[:300]}")
 
 
-def pages(m):
+def pages(m, lang):
     return [
         {"id": "plane-radar", "title": "Plane radar", "icon": "✈️", "enabled": True,
          "widgets": [{"id": "plane-radar", "type": "html", "x": 0, "y": 0, "w": 12, "h": 6,
-                      "options": {"html": widget("widget-planes.html", m)}}]},
+                      "options": {"html": widget("widget-planes.html", m, lang)}}]},
         {"id": "rain-radar", "title": "Rain radar", "icon": "🌧️", "enabled": True,
          "widgets": [{"id": "rain-radar", "type": "html", "x": 0, "y": 0, "w": 12, "h": 6,
-                      "options": {"html": widget("widget-rain.html", m)}}]},
+                      "options": {"html": widget("widget-rain.html", m, lang)}}]},
     ]
 
 
@@ -301,7 +333,7 @@ def main():
     if args.output:
         out = Path(args.output)
         out.mkdir(parents=True, exist_ok=True)
-        for p in pages(m):
+        for p in pages(m, cfg.get("language", "auto")):
             f = out / f"{p['id']}.html"
             f.write_text(p["widgets"][0]["options"]["html"], encoding="utf-8")
             print(f"Wrote {f} ({f.stat().st_size // 1024} KB)")
@@ -309,7 +341,7 @@ def main():
 
     version, settings = read_settings(cfg)
     current = settings.setdefault("pages", [])
-    for rank, page in enumerate(pages(m), start=1):       # right after the first (home) page
+    for rank, page in enumerate(pages(m, cfg.get("language", "auto")), start=1):       # right after the first (home) page
         for i, p in enumerate(current):
             if p.get("id") == page["id"]:
                 current[i] = page

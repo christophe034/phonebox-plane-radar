@@ -5,6 +5,7 @@
   "radius_km": 110,
   "phonebox": "http://127.0.0.1:8765",
   "rain": false,
+  "language": "auto",
   "alerts": {
     "enabled": true,
     "low_km": 5,

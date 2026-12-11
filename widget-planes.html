@@ -59,7 +59,8 @@
 <script>
 (function () {
   // ---- texts: French if the phone is in French, English otherwise ----
-  var FR = /^fr/i.test(navigator.language || '');
+  var LANG = (window.MAP && window.MAP.lang) || 'auto';                  // set in config.json
+  var FR = LANG === 'fr' || (LANG === 'auto' && /^fr/i.test(navigator.language || ''));
   var T = FR ? {
     title: 'AVIONS', all: 'Tous', flying: 'En vol', ground: 'au sol', live: 'EN DIRECT', late: 'RETARD', offline: 'HORS LIGNE', waiting: 'EN ATTENTE',
     ago: 'il y a', nodata: 'Aucune donnée. Le script radar.py tourne-t-il sur le PC ?', empty: 'Ciel vide pour ces réglages.',
@@ -149,19 +150,52 @@
     ctx.strokeStyle = 'rgba(125,211,252,.6)'; ctx.lineWidth = 1.2;   // coastline
     C.coast.forEach(function (l) { path(l, X, Y, false); ctx.stroke(); });
 
+    // Labels never overlap: every text gets a box, and a label that would cover another one is
+    // moved or left out. Aircraft come first (the selected one, then the closest), towns after.
+    var boxes = [];
+    function free(b) {
+      for (var i = 0; i < boxes.length; i++) {
+        var o = boxes[i];
+        if (b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h) return false;
+      }
+      return true;
+    }
+
     ctx.strokeStyle = 'rgba(148,163,184,.25)'; ctx.lineWidth = 1;    // rings
     ctx.fillStyle = 'rgba(148,163,184,.75)'; ctx.font = '10px Roboto,sans-serif';
     rings().forEach(function (r) {
       ctx.beginPath(); ctx.arc(c, c, r * k, 0, 7); ctx.stroke();
       ctx.fillText(r + ' km', c + 3, c - r * k + 11);
+      boxes.push({ x: c + 3, y: c - r * k + 2, w: ctx.measureText(r + ' km').width, h: 11 });
     });
     ctx.beginPath(); ctx.moveTo(c, c - R); ctx.lineTo(c, c + R); ctx.moveTo(c - R, c); ctx.lineTo(c + R, c); ctx.stroke();
+
+    var order = shown.slice().sort(function (a, b) { return (b.id === sel) - (a.id === sel) || a.dist - b.dist; });
+    var spots = order.map(function (a) { var p = guess(a); return { a: a, x: X(p), y: Y(p) }; });
+    spots.forEach(function (s) { boxes.push({ x: s.x - 9, y: s.y - 10, w: 18, h: 20 }); });   // the aircraft icons
+    var labels = {};
+    spots.forEach(function (s) {
+      var a = s.a, text = name(a);
+      if (!a.sol && a.alt != null) text += '  ' + (a.alt >= 1000 ? (a.alt / 1000).toFixed(1) + ' km' : a.alt + ' m');
+      ctx.font = (a.id === sel ? 'bold ' : '') + '11px Roboto,sans-serif';
+      var tw = ctx.measureText(text).width, x = s.x, y = s.y;
+      var tries = [[x + 11, y - 6], [x + 11, y + 15], [x - 11 - tw, y - 6], [x - 11 - tw, y + 15]];
+      for (var i = 0; i < tries.length; i++) {
+        var b = { x: tries[i][0], y: tries[i][1] - 10, w: tw, h: 13 };
+        if (free(b) || (a.id === sel && i === tries.length - 1)) {
+          labels[a.id] = { t: text, x: tries[i][0], y: tries[i][1] }; boxes.push(b); break;
+        }
+      }
+    });
 
     ctx.font = '10px Roboto,sans-serif';                             // towns and airports
     C.places.forEach(function (v) {
       var p = [v[1], v[2]], x = X(p), y = Y(p);
       if (Math.abs(p[0]) > range() * 1.1 || Math.abs(p[1]) > range() * 1.1) return;
       if (v[3] < 1 && range() > 55) return;                          // small towns only when zoomed in
+      var b = { x: x - 2, y: y - 7, w: ctx.measureText(v[0]).width + 7, h: 11 };
+      if (!free(b)) return;
+      boxes.push(b);
       ctx.fillStyle = 'rgba(203,213,225,.55)'; ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
       ctx.fillStyle = 'rgba(203,213,225,.6)'; ctx.fillText(v[0], x + 4, y + 3);
     });
@@ -200,10 +234,11 @@
         if (a.militaire || a.rare) { ctx.strokeStyle = a.rare ? '#f472b6' : '#a3e635'; ctx.lineWidth = 1.5; ctx.stroke(); }
       }
       ctx.restore();
-      ctx.fillStyle = 'rgba(241,245,249,.95)'; ctx.font = (a.id === sel ? 'bold ' : '') + '11px Roboto,sans-serif';
-      var label = name(a);
-      if (!a.sol && a.alt != null) label += '  ' + (a.alt >= 1000 ? (a.alt / 1000).toFixed(1) + ' km' : a.alt + ' m');
-      ctx.fillText(label, x + 11, y - 6);
+      var lb = labels[a.id];                                          // placed above, if there was room
+      if (lb) {
+        ctx.fillStyle = 'rgba(241,245,249,.95)'; ctx.font = (a.id === sel ? 'bold ' : '') + '11px Roboto,sans-serif';
+        ctx.fillText(lb.t, lb.x, lb.y);
+      }
       onScreen.push({ id: a.id, x: x, y: y });
     });
     ctx.restore();

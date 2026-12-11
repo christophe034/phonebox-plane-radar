@@ -3,6 +3,14 @@
 A community add-on for [PhoneBox](https://github.com/ersinkoc/phonebox): a live radar of the aircraft
 around your place, plus an animated rain radar, on your PhoneBox phone.
 
+| | |
+|---|---|
+| ![Plane radar around Calais](docs/radar-calais.jpg) | ![Plane radar around Brest, 100 km](docs/radar-brest.jpg) |
+| ![Plane radar around Perpignan, 100 km](docs/radar-perpignan.jpg) | ![Plane radar around Paris](docs/radar-paris.jpg) |
+| ![Rain radar around Paris](docs/rain-paris.jpg) | ![Rain radar around Perpignan](docs/rain-perpignan.jpg) |
+
+*Screenshots: Sony Xperia E5 (Android 6), live data, December 2026.*
+
 - **Plane radar page:** aircraft drawn on a map of your area with their trail and where they will be
   in one minute, colour-coded by altitude. A list sorted by distance, and a card per aircraft: route
   and airline, altitude, speed, vertical speed, type, registration, squawk. Zoom from 10 to 100 km,
@@ -10,7 +18,7 @@ around your place, plus an animated rain radar, on your PhoneBox phone.
 - **Notifications:** low pass near you, helicopter nearby, rare type (A380, Beluga, An-124, C-17…) or
   military aircraft, emergency squawk. They vibrate the phone and open the radar page.
 - **Rain radar page:** the last hour of rain around you, animated, 55 or 110 km.
-- English or French, following the phone's language.
+- English or French, following the phone's language (or forced in `config.json`).
 - Works on old phones (tested on a Sony Xperia E5, Android 6): the map is built once on the PC and
   drawn by the widget itself, without any map server.
 
@@ -63,6 +71,7 @@ pages; then delete the scheduled task.
 | `radius_km` | 110 | how far to look for aircraft (the radar shows up to 100 km) |
 | `phonebox` | `http://127.0.0.1:8765` | address of the PhoneBox agent |
 | `rain` | `false` | relay the rain images through the PC (needs `pip install pillow`); **turn it on for Android 6/7 phones**, which cannot load RainViewer's images themselves |
+| `language` | `auto` | widget texts: `auto` (the phone's language), `en` or `fr`; run `install.py` again after changing it |
 | `alerts.enabled` | `true` | notifications on the phone |
 | `alerts.low_km`, `alerts.low_m` | 5, 1500 | "low pass": closer than this and below this altitude |
 | `alerts.helicopter_km` | 8 | helicopter closer than this |
